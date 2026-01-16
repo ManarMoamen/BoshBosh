@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evolution Cloud Tracker</title>
+    
+    <script>
+        const SUPABASE_URL = 'https://mdiqefszcrurgdawfqqn.supabase.co'; 
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaXFlZnN6Y3J1cmdkYXdmcXFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg1NjMxNzgsImV4cCI6MjA4NDEzOTE3OH0.pCY9n3zJJXGus-9ZNQnuY4LLydbE_6vNszj-y6zjUz0';
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --bg: #050505; --card: #111; --purple: #a855f7; --text: #fff; --dim: #666; --green: #4ade80; --red: #fb7185; }
+        body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; margin: 0; padding-bottom: 50px; }
+        .container { max-width: 800px; margin: auto; padding: 20px; }
+        .card { background: var(--card); border-radius: 20px; padding: 25px; margin-bottom: 20px; border: 1px solid #222; }
+        .nav-btn { background: #1a1a1a; border: 1px solid #333; color: var(--dim); padding: 10px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; margin: 2px; }
+        .nav-btn.active { background: var(--purple); color: white; border-color: var(--purple); }
+        input, select { background: #1a1a1a; border: 1px solid #333; color: white; padding: 15px; width: 100%; border-radius: 12px; margin-bottom: 10px; box-sizing: border-box; }
+        .save-btn { background: var(--purple); color: white; border: none; padding: 18px; width: 100%; border-radius: 15px; font-weight: bold; cursor: pointer; font-size: 16px; }
+        .status { text-align: center; margin-top: 15px; color: var(--purple); font-weight: bold; }
+        .muscle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .muscle-chip { background: #1a1a1a; border: 1px solid #333; padding: 10px; border-radius: 10px; font-size: 12px; display: flex; align-items: center; gap: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1 style="color:var(--purple); text-align:center;">EVOLUTION TRACKER 🚀</h1>
+    
+    <div class="card">
+        <p style="font-size:12px; color:var(--purple)">Select Phase & Day:</p>
+        <div id="pNav" style="overflow-x:auto; white-space:nowrap; padding-bottom:10px;"></div>
+        <div id="dNav" style="overflow-x:auto; white-space:nowrap;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Workout Log</h3>
+        <div class="muscle-grid">
+            <label class="muscle-chip"><input type="checkbox" name="m" value="Back"> Back</label>
+            <label class="muscle-chip"><input type="checkbox" name="m" value="Chest"> Chest</label>
+            <label class="muscle-chip"><input type="checkbox" name="m" value="Legs"> Legs</label>
+            <label class="muscle-chip"><input type="checkbox" name="m" value="Shoulders"> Shoulders</label>
+            <label class="muscle-chip"><input type="checkbox" name="m" value="Arms"> Arms</label>
+        </div>
+        <input type="text" id="ex" placeholder="Exercises & Weights">
+    </div>
+
+    <div class="card">
+        <h3>Metrics & Fuel</h3>
+        <input type="number" id="wAM" placeholder="Weight Morning (kg)" step="0.1">
+        <input type="number" id="prot" placeholder="Protein (g)">
+        <input type="number" id="wat" placeholder="Water (L)">
+        <button class="save-btn" onclick="save()">SYNC TO CLOUD ☁️</button>
+        <div id="status" class="status">Ready</div>
+    </div>
+</div>
+
+<script>
+    // ربط المكتبة بالمفاتيح اللي وضعتيها فوق
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let currentP = 1, currentD = 1;
+
+    async function save() {
+        const st = document.getElementById('status');
+        st.innerText = "Syncing...";
+        const muscles = Array.from(document.querySelectorAll('input[name="m"]:checked')).map(c => c.value);
+        
+        const { error } = await supabaseClient.from('fitness_logs').upsert({
+            day_key: `p${currentP}d${currentD}`,
+            w_am: document.getElementById('wAM').value || null,
+            muscles: muscles,
+            exercise: document.getElementById('ex').value,
+            protein: document.getElementById('prot').value || 0,
+            water: document.getElementById('wat').value || 0,
+            updated_at: new Date()
+        }, { onConflict: 'day_key' });
+
+        st.innerText = error ? "Error: " + error.message : "Updated Successfully! ✅";
+    }
+
+    async function load() {
+        const { data } = await supabaseClient.from('fitness_logs').select('*').eq('day_key', `p${currentP}d${currentD}`).single();
+        if (data) {
+            document.getElementById('wAM').value = data.w_am || '';
+            document.getElementById('ex').value = data.exercise || '';
+            document.getElementById('prot').value = data.protein || '';
+            document.getElementById('wat').value = data.water || '';
+            document.querySelectorAll('input[name="m"]').forEach(c => c.checked = (data.muscles || []).includes(c.value));
+            document.getElementById('status').innerText = "Data Loaded";
+        } else {
+            document.querySelectorAll('input').forEach(i => i.type === 'checkbox' ? i.checked = false : i.value = '');
+            document.getElementById('status').innerText = "No data for this day";
+        }
+    }
+
+    function init() {
+        for(let i=1; i<=10; i++) document.getElementById('pNav').innerHTML += `<button class="nav-btn" id="pb${i}" onclick="setP(${i})">Phase ${i}</button>`;
+        for(let i=1; i<=8; i++) document.getElementById('dNav').innerHTML += `<button class="nav-btn" id="db${i}" onclick="setD(${i})">Day ${i}</button>`;
+        setP(1); setD(1);
+    }
+    function setP(v) { currentP = v; updateUI('pb', 10, v); load(); }
+    function setD(v) { currentD = v; updateUI('db', 8, v); load(); }
+    function updateUI(pre, count, active) {
+        for(let i=1; i<=count; i++) {
+            let el = document.getElementById(pre+i);
+            if(el) el.className = (i===active ? 'nav-btn active' : 'nav-btn');
+        }
+    }
+    window.onload = init;
+</script>
+</body>
+</html>
